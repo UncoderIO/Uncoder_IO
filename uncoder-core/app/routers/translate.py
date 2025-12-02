@@ -2,7 +2,6 @@ from fastapi import APIRouter, Body
 
 from app.models.translation import InfoMessage, OneTranslationData, Platform, TranslatorPlatforms
 from app.translator.core.context_vars import return_only_first_query_ctx_var
-from app.translator.cti_translator import CTITranslator
 from app.translator.translator import Translator
 
 st_router = APIRouter()
@@ -64,7 +63,7 @@ def get_translator_platforms() -> TranslatorPlatforms:
     return TranslatorPlatforms(renders=renders, parsers=parsers)
 
 
-@st_router.get("/all_platforms", description="Get Sigma, RootA and iocs platforms")
+@st_router.get("/all_platforms", description="Get Sigma, RootA and other platforms")
 @st_router.get("/all_platforms/", include_in_schema=False)
 def get_all_platforms() -> list:
     translator_renders, translator_parsers = translator.get_all_platforms()
@@ -85,8 +84,5 @@ def get_all_platforms() -> list:
             group_name="Sigma",
             group_id="sigma",
             renders=[render for render in translator_renders if render.code != "sigma"],
-        ),
-        Platform(
-            id="ioc", name="IOCs", code="ioc", group_name="IOCs", group_id="ioc", renders=CTITranslator().get_renders()
-        ),
+        )
     ]

@@ -2,7 +2,6 @@ from collections.abc import Callable
 from typing import Any
 
 from app.translator.core.exceptions.core import BasePlatformException
-from app.translator.core.exceptions.iocs import BaseIOCsException
 from app.translator.core.exceptions.parser import BaseParserException
 from app.translator.core.exceptions.render import BaseRenderException
 
@@ -11,7 +10,7 @@ def handle_translation_exceptions(func: Callable[..., ...]) -> Callable[..., tup
     def exception_handler(*args, **kwargs) -> tuple[bool, Any]:
         try:
             result = func(*args, **kwargs)
-        except (BaseParserException, BasePlatformException, BaseRenderException, BaseIOCsException) as err:
+        except (BaseParserException, BasePlatformException, BaseRenderException) as err:
             print(f"Unexpected error. {err!s}")
             return False, str(err)
         except Exception as err:

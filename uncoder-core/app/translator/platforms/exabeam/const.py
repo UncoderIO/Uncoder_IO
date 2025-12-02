@@ -103,16 +103,3 @@ EXABEAM_CORRELATION_RULE_TEMPLATE = {
         }
     }]
 }
-
-DEFAULT_EXABEAM_CTI_MAPPING = {
-    "DestinationIP": "dest_ip",
-    "SourceIP": "src_ip", 
-    "HashSha512": "file_hash",
-    "HashSha256": "file_hash",
-    "HashMd5": "file_hash",
-    "Emails": "user",
-    "Domain": "dest_host",
-    "HashSha1": "file_hash",
-    "Files": "file_name",
-    "URL": "url",
-}

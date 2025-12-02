@@ -6,11 +6,10 @@ from app.models.translation import TranslatorPlatform
 from app.translator.core.exceptions.core import UnsupportedPlatform, UnsupportedRootAParser
 from app.translator.core.parser import QueryParser
 from app.translator.core.render import QueryRender
-from app.translator.core.render_cti import RenderCTI
 
 
 class PlatformManager(ABC):
-    platforms: ClassVar[dict[str, Union[QueryParser, QueryRender, RenderCTI]]] = {}
+    platforms: ClassVar[dict[str, Union[QueryParser, QueryRender]]] = {}
 
     def all_platforms(self) -> list:
         return list(self.platforms.keys())
@@ -79,19 +78,5 @@ class RenderManager(PlatformManager):
         return cls
 
 
-class RenderCTIManager(PlatformManager):
-    platforms: ClassVar[dict[str, RenderCTI]] = {}
-
-    def get(self, platform_id: str) -> RenderCTI:
-        if platform := self.platforms.get(platform_id):
-            return platform
-        raise UnsupportedPlatform(platform=platform_id)
-
-    def register(self, cls: type[RenderCTI]) -> type[RenderCTI]:
-        self.platforms[cls.details.platform_id] = cls()
-        return cls
-
-
 parser_manager = ParserManager()
 render_manager = RenderManager()
-render_cti_manager = RenderCTIManager()
