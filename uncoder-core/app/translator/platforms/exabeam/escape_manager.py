@@ -17,9 +17,18 @@ limitations under the License.
 -----------------------------------------------------------------
 """
 
+from typing import ClassVar
 from app.translator.core.escape_manager import EscapeManager
 from app.translator.core.custom_types.values import ValueType
+from app.translator.core.models.escape_details import EscapeDetails
 
+class ExabeamAnalyticsEscapeManager(EscapeManager):
+    escape_map: ClassVar[dict[str, list[EscapeDetails]]] = {
+        ValueType.value: [EscapeDetails(pattern=r"([\\])", escape_symbols=r"\\\1"), EscapeDetails(pattern=r"(['])", escape_symbols=r"\\\1")],
+        ValueType.regex_value: [],
+        ValueType.number_value: [],
+        ValueType.bool_value: [],
+    }
 
 class ExabeamEscapeManager(EscapeManager):
     escape_map = {
@@ -30,7 +39,7 @@ class ExabeamEscapeManager(EscapeManager):
         },
         ValueType.regex_value: {
             '"': '\\"',
-            "'": "\\'", 
+            "'": "\\'",
             "\\": "\\\\",
         },
         ValueType.number_value: {},

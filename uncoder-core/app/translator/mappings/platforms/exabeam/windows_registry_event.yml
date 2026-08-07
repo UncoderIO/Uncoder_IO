@@ -1,0 +1,44 @@
+platform: Exabeam
+source: windows_registry_event
+
+log_source:
+  category: registry_event
+  activity_type: registry-write
+
+default_log_source:
+  activity_type: registry-write
+
+field_mapping:
+  # Registry fields
+  TargetObject: registry_path
+  Details: registry_details
+  Data: registry_details
+  RegistryKey: registry_key
+  RegistryValue: registry_value
+  registry.key: registry_key
+  registry.value: registry_value
+  registry.data: registry_details
+  registry.path: registry_path
+  EventType: activity_type
+
+  # Process context
+  Image: process_path
+  ProcessId: process_id
+  User: user
+  process.name: process_name
+  process.pid: process_id
+  process.executable: process_path
+  SourceImage: process_path
+  TargetImage: process_path
+  IntegrityLevel: process_integrity
+
+  # Host context
+  Computer: src_host
+  ComputerName: src_host
+  host.name: src_host
+
+  # Event metadata
+  EventID: event_code
+  event_id: event_code
+  winlog.event_id: event_code
+  UtcTime: timestamp

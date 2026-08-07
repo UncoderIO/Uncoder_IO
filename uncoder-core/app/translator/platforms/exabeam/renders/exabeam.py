@@ -34,27 +34,35 @@ from app.translator.platforms.exabeam.const import (
     exabeam_analytics_rule_details,
     exabeam_correlation_rule_details,
     exabeam_eql_query_details,
+    exabeam_analytics_syntax_details,
 )
 from app.translator.platforms.base.lucene.str_value_manager import lucene_str_value_manager
-from app.translator.platforms.exabeam.escape_manager import ExabeamEscapeManager
+from app.translator.platforms.exabeam.escape_manager import ExabeamAnalyticsEscapeManager, ExabeamEscapeManager
 from app.translator.platforms.exabeam.mapping import ExabeamMappings
-
+from app.translator.platforms.exabeam.str_value_manager import exabeam_analytics_str_value_manager
+from app.translator.core.custom_types.tokens import LogicalOperatorType
 
 class ExabeamEQLFieldValueRender(BaseFieldValueRender):
     details: PlatformDetails = exabeam_eql_query_details
     escape_manager = ExabeamEscapeManager()
     str_value_manager = lucene_str_value_manager
-    
-    def _escape_regex_value(self, value: str) -> str:
+
+    def _escape_regex_value(self, value: Union[str, StrValue]) -> str:
         """Escape regex special characters for use in RGX() expressions"""
-        if isinstance(value, str):
+        # StrValue is a subclass of str, so we can treat it as a string directly
+        # The StrValue itself IS the original unescaped string value
+        if isinstance(value, StrValue):
+            # Convert to plain string - StrValue IS a str, just cast it
+            value = str(value)
+        elif isinstance(value, str):
             # Remove quotes if present
             value = value.strip('"\'')
-            # Only escape the essential regex metacharacters that need escaping
-            # Avoid double-escaping by handling backslashes first
-            value = value.replace('\\', '\\\\')  # Handle backslashes first
-            value = value.replace('.', '\\.')    # Escape dots
-            # Don't escape other regex chars as they might be intentional
+
+        # For regex patterns, escape special regex metacharacters to match them literally
+        # Escape backslashes first to avoid double-escaping, then escape dots
+        value = value.replace('\\', r'\\')  # One backslash becomes two for regex
+        value = value.replace('.', r'\.')   # Dot becomes \. for literal match
+
         return value
     
     @staticmethod
@@ -89,23 +97,23 @@ class ExabeamEQLFieldValueRender(BaseFieldValueRender):
 
     def contains_modifier(self, field: str, value: DEFAULT_VALUE_TYPE) -> str:
         if isinstance(value, list):
-            values = self.or_token.join(f"{field} = RGX(\".*{self._escape_regex_value(val)}.*\")" for val in self._pre_process_values_list(field, value))
+            values = self.or_token.join(f"{field} = RGX(\".*{self._escape_regex_value(val)}.*\")" for val in value)
             return f"({values})"
-        escaped_value = self._escape_regex_value(self._pre_process_value(field, value))
+        escaped_value = self._escape_regex_value(value)
         return f"{field} = RGX(\".*{escaped_value}.*\")"
 
     def endswith_modifier(self, field: str, value: DEFAULT_VALUE_TYPE) -> str:
         if isinstance(value, list):
-            values = self.or_token.join(f"{field} = RGX(\"{self._escape_regex_value(val)}$\")" for val in self._pre_process_values_list(field, value))
+            values = self.or_token.join(f"{field} = RGX(\"{self._escape_regex_value(val)}$\")" for val in value)
             return f"({values})"
-        escaped_value = self._escape_regex_value(self._pre_process_value(field, value))
+        escaped_value = self._escape_regex_value(value)
         return f"{field} = RGX(\"{escaped_value}$\")"
 
     def startswith_modifier(self, field: str, value: DEFAULT_VALUE_TYPE) -> str:
         if isinstance(value, list):
-            values = self.or_token.join(f"{field} = RGX(\"^{self._escape_regex_value(val)}\")" for val in self._pre_process_values_list(field, value))
+            values = self.or_token.join(f"{field} = RGX(\"^{self._escape_regex_value(val)}\")" for val in value)
             return f"({values})"
-        escaped_value = self._escape_regex_value(self._pre_process_value(field, value))
+        escaped_value = self._escape_regex_value(value)
         return f"{field} = RGX(\"^{escaped_value}\")"
 
     def regex_modifier(self, field: str, value: Union[int, str, StrValue]) -> str:
@@ -117,23 +125,23 @@ class ExabeamEQLFieldValueRender(BaseFieldValueRender):
 
     def not_contains_modifier(self, field: str, value: DEFAULT_VALUE_TYPE) -> str:
         if isinstance(value, list):
-            values = self.or_token.join(f"{field} != RGX(\".*{self._escape_regex_value(val)}.*\")" for val in self._pre_process_values_list(field, value))
+            values = self.or_token.join(f"{field} != RGX(\".*{self._escape_regex_value(val)}.*\")" for val in value)
             return f"({values})"
-        escaped_value = self._escape_regex_value(self._pre_process_value(field, value))
+        escaped_value = self._escape_regex_value(value)
         return f"{field} != RGX(\".*{escaped_value}.*\")"
 
     def not_endswith_modifier(self, field: str, value: DEFAULT_VALUE_TYPE) -> str:
         if isinstance(value, list):
-            values = self.or_token.join(f"{field} != RGX(\"{self._escape_regex_value(val)}$\")" for val in self._pre_process_values_list(field, value))
+            values = self.or_token.join(f"{field} != RGX(\"{self._escape_regex_value(val)}$\")" for val in value)
             return f"({values})"
-        escaped_value = self._escape_regex_value(self._pre_process_value(field, value))
+        escaped_value = self._escape_regex_value(value)
         return f"{field} != RGX(\"{escaped_value}$\")"
 
     def not_startswith_modifier(self, field: str, value: DEFAULT_VALUE_TYPE) -> str:
         if isinstance(value, list):
-            values = self.or_token.join(f"{field} != RGX(\"^{self._escape_regex_value(val)}\")" for val in self._pre_process_values_list(field, value))
+            values = self.or_token.join(f"{field} != RGX(\"^{self._escape_regex_value(val)}\")" for val in value)
             return f"({values})"
-        escaped_value = self._escape_regex_value(self._pre_process_value(field, value))
+        escaped_value = self._escape_regex_value(value)
         return f"{field} != RGX(\"^{escaped_value}\")"
 
     def not_regex_modifier(self, field: str, value: Union[int, str, StrValue]) -> str:
@@ -150,7 +158,6 @@ class ExabeamEQLFieldValueRender(BaseFieldValueRender):
 
     def keywords_modifier(self, field: str, value: DEFAULT_VALUE_TYPE) -> str:
         return self.contains_modifier(field, value)
-
 
 @render_manager.register
 class ExabeamEQLQueryRender(PlatformQueryRender):
@@ -209,6 +216,97 @@ class ExabeamEQLQueryRender(PlatformQueryRender):
             
         return result_query
 
+class ExabeamAnalyticsFieldValueRender(BaseFieldValueRender):
+    details: PlatformDetails = exabeam_analytics_syntax_details
+    escape_manager = ExabeamAnalyticsEscapeManager()
+    str_value_manager = exabeam_analytics_str_value_manager
+
+    @staticmethod
+    def _wrap_str_value(value: str) -> str:
+        """Wrap string values in quotes for Analytics Syntax"""
+        return f"'{value}'"
+
+    def equal_modifier(self, field: str, value: DEFAULT_VALUE_TYPE) -> str:
+        if isinstance(value, list):
+            values = self.or_token.join(f"{field} = {self._pre_process_value(field, val, wrap_str=True)}" for val in value)
+            return f"({values})"
+        return f"{field} = {self._pre_process_value(field, value, wrap_str=True)}"
+
+    def not_equal_modifier(self, field: str, value: DEFAULT_VALUE_TYPE) -> str:
+        if isinstance(value, list):
+            # Use De Morgan's law: NOT (A OR B) = NOT A AND NOT B
+            values = self.and_token.join(f"{field} != {val}" for val in self._pre_process_values_list(field, value))
+            return f"({values})"
+        return f"{field} != {self._pre_process_value(field, value, wrap_str=True)}"
+    
+    def less_modifier(self, field: str, value: Union[int, str, StrValue]) -> str:
+        return f"{field} < {self._pre_process_value(field, value, wrap_str=True)}"
+
+    def less_or_equal_modifier(self, field: str, value: Union[int, str, StrValue]) -> str:
+        return f"{field} <= {self._pre_process_value(field, value, wrap_str=True)}"
+
+    def greater_modifier(self, field: str, value: Union[int, str, StrValue]) -> str:
+        return f"{field} > {self._pre_process_value(field, value, wrap_str=True)}"
+
+    def greater_or_equal_modifier(self, field: str, value: Union[int, str, StrValue]) -> str:
+        return f"{field} >= {self._pre_process_value(field, value, wrap_str=True)}"
+
+    def contains_modifier(self, field: str, value: DEFAULT_VALUE_TYPE) -> str:
+        if isinstance(value, list):
+            values = ", ".join(f"{val}" for val in self._pre_process_values_list(field, value))
+            return f"containsAny({field}, {values})"
+        return f"contains({field}, {self._pre_process_value(field, value, wrap_str=True)})"
+
+    def not_contains_modifier(self, field: str, value: DEFAULT_VALUE_TYPE) -> str:
+        if isinstance(value, list):
+            values = ", ".join(f"{val}" for val in self._pre_process_values_list(field, value))
+            return f"not(containsAny({field}, {values}))"
+        return f"not(contains({field}, {self._pre_process_value(field, value, wrap_str=True)}))"
+
+    def endswith_modifier(self, field: str, value: DEFAULT_VALUE_TYPE) -> str:
+        if isinstance(value, list):
+            values = ", ".join(f"{val}" for val in self._pre_process_values_list(field, value))
+            return f"endsWithAny({field}, {values})"
+        return f"endsWith({field}, {self._pre_process_value(field, value, wrap_str=True)})"
+
+    def not_endswith_modifier(self, field: str, value: DEFAULT_VALUE_TYPE) -> str:
+        if isinstance(value, list):
+            values = ", ".join(f"{val}" for val in self._pre_process_values_list(field, value))
+            return f"not(endsWithAny({field}, {values}))"
+        return f"not(endsWith({field}, {self._pre_process_value(field, value, wrap_str=True)}))"
+
+    def startswith_modifier(self, field: str, value: DEFAULT_VALUE_TYPE) -> str:
+        if isinstance(value, list):
+            values = ", ".join(f"{val}" for val in self._pre_process_values_list(field, value))
+            return f"startsWithAny({field}, {values})"
+        return f"startsWith({field}, {self._pre_process_value(field, value, wrap_str=True)})"
+
+    def not_startswith_modifier(self, field: str, value: DEFAULT_VALUE_TYPE) -> str:
+        if isinstance(value, list):
+            values = ", ".join(f"{val}" for val in self._pre_process_values_list(field, value))
+            return f"not(startsWithAny({field}, {values}))"
+        return f"not(startsWith({field}, {self._pre_process_value(field, value, wrap_str=True)}))"
+
+    def is_none(self, field: str, value: DEFAULT_VALUE_TYPE) -> str:
+        return f"{field} = null"
+
+    def is_not_none(self, field: str, value: DEFAULT_VALUE_TYPE) -> str:
+        return f"{field} != null"
+
+    def regex_modifier(self, field: str, value: Union[int, str, StrValue]) -> str:
+        """Analytics syntax uses contains() with regex patterns, not RGX()"""
+        # For regex patterns in Analytics syntax, use contains() with the pattern
+        # Exabeam Analytics doesn't have a direct regex function like EQL's RGX()
+        processed_value = self._pre_process_value(field, value, wrap_str=True)
+        return f"contains({field}, {processed_value})"
+
+    def not_regex_modifier(self, field: str, value: Union[int, str, StrValue]) -> str:
+        """Analytics syntax negation of regex"""
+        processed_value = self._pre_process_value(field, value, wrap_str=True)
+        return f"not(contains({field}, {processed_value}))"
+
+    def keywords_modifier(self, field: str, value: DEFAULT_VALUE_TYPE) -> str:
+        return self.contains_modifier(field, value)
 
 @render_manager.register  
 class ExabeamAnalyticsRuleRender(PlatformQueryRender):
@@ -218,11 +316,19 @@ class ExabeamAnalyticsRuleRender(PlatformQueryRender):
     )
 
     or_token = "||"
-    and_token = "&&" 
+    and_token = "&&"
     not_token = "!"
 
-    field_value_render = ExabeamEQLFieldValueRender(or_token=or_token)
+    field_value_render = ExabeamAnalyticsFieldValueRender(or_token="||")
     comment_symbol = "//"
+
+    def __init__(self):
+        super().__init__()
+        self.logical_operators_map = {
+            LogicalOperatorType.AND: f" {self.and_token} ",
+            LogicalOperatorType.OR: f" {self.or_token} ",
+            LogicalOperatorType.NOT: f"{self.not_token}",
+        }
 
     def generate_prefix(self, log_source_signature: dict, functions_prefix: str = "") -> str:
         return ""
@@ -258,13 +364,19 @@ class ExabeamAnalyticsRuleRender(PlatformQueryRender):
         
         # Set EQL condition
         rule_def["actOnCondition"] = query
-        
-        # Map activity types from meta_info logsource
+
+        # Map activity types from meta_info parsed_logsources
         activity_type = "process-create"  # Default
-        if meta_info and hasattr(meta_info, 'logsource') and meta_info.logsource:
-            if hasattr(meta_info.logsource, 'category') and meta_info.logsource.category:
-                activity_type = self._map_category_to_activity(meta_info.logsource.category)
-        
+        if meta_info and hasattr(meta_info, 'parsed_logsources') and meta_info.parsed_logsources:
+            parsed_logsources = meta_info.parsed_logsources
+            category = parsed_logsources.get('category', [''])[0] if 'category' in parsed_logsources else ''
+            service = parsed_logsources.get('service', [''])[0] if 'service' in parsed_logsources else ''
+
+            if category:
+                activity_type = self._map_category_to_activity(category)
+            elif service:
+                activity_type = self._map_service_to_activity(service)
+
         rule_def["applicableEvents"] = [{"activity_type": activity_type}]
         
         # Map severity
@@ -349,18 +461,32 @@ class ExabeamAnalyticsRuleRender(PlatformQueryRender):
     def _map_category_to_activity(self, category: str) -> str:
         category_mapping = {
             "process_creation": "process-create",
-            "network_connection": "network-connection", 
-            "file_event": "file-event",
-            "registry_event": "registry-event",
-            "authentication": "authentication",
+            "network_connection": "network-connection",
+            "file_event": "file-write",
+            "registry_event": "registry-write",
+            "authentication": "logon",
             "firewall": "firewall-activity",
+            "dns": "dns-query",
         }
         return category_mapping.get(category, "process-create")
+
+    def _map_service_to_activity(self, service: str) -> str:
+        """Map SIGMA logsource service to Exabeam activity type"""
+        service_mapping = {
+            "cloudtrail": "cloudtrail-event",
+            "azure": "azure-activity",
+            "azuread": "azure-ad-activity",
+            "okta": "okta-activity",
+            "google_workspace": "google-workspace-activity",
+            "m365": "microsoft-365-activity",
+            "o365": "microsoft-365-activity",
+        }
+        return service_mapping.get(service, "process-create")
 
     def _infer_use_cases(self, query: str, meta_info) -> list:
         query_lower = query.lower()
         use_cases = []
-        
+
         if any(term in query_lower for term in ["password", "credential", "auth", "login"]):
             use_cases.append("Compromised Credentials")
         if any(term in query_lower for term in ["privilege", "admin", "elevated", "system"]):
@@ -380,13 +506,19 @@ class ExabeamAnalyticsRuleRender(PlatformQueryRender):
             # Map to valid Exabeam families from documentation
             family_mapping = {
                 "process-create": "process-creation-activity",
-                "network-connection": "network-activity", 
-                "file-event": "file-activity",
-                "registry-event": "registry-activity",
-                "authentication": "auth-activity",
+                "network-connection": "network-activity",
+                "file-write": "file-activity",
+                "registry-write": "registry-activity",
+                "logon": "auth-activity",
                 "firewall-activity": "network-activity",
                 "dns-query": "dns-activity",
-                "endpoint-login": "endpoint-login-activity"
+                "endpoint-login": "endpoint-login-activity",
+                "cloudtrail-event": "cloud-activity",
+                "azure-activity": "cloud-activity",
+                "azure-ad-activity": "cloud-activity",
+                "okta-activity": "cloud-activity",
+                "google-workspace-activity": "cloud-activity",
+                "microsoft-365-activity": "cloud-activity",
             }
             return family_mapping.get(activity, "General Activity")
         
@@ -444,7 +576,6 @@ class ExabeamAnalyticsRuleRender(PlatformQueryRender):
         
         return None
 
-
 @render_manager.register
 class ExabeamCorrelationRuleRender(PlatformQueryRender):
     details: PlatformDetails = exabeam_correlation_rule_details
@@ -456,7 +587,7 @@ class ExabeamCorrelationRuleRender(PlatformQueryRender):
     and_token = "AND"
     not_token = "NOT"
 
-    field_value_render = ExabeamEQLFieldValueRender(or_token=or_token)
+    field_value_render = ExabeamAnalyticsFieldValueRender(or_token="OR")
     comment_symbol = "//"
 
     def generate_prefix(self, log_source_signature: dict, functions_prefix: str = "") -> str:
@@ -516,7 +647,21 @@ class ExabeamCorrelationRuleRender(PlatformQueryRender):
         # Set use case (single string, not array)
         use_cases = self._infer_use_cases(query, meta_info)
         rule_def["useCase"] = use_cases[0].lower() if use_cases else "malware"
-        
+
+        # Map activity types from meta_info parsed_logsources
+        activity_type = "process-create"  # Default
+        if meta_info and hasattr(meta_info, 'parsed_logsources') and meta_info.parsed_logsources:
+            parsed_logsources = meta_info.parsed_logsources
+            category = parsed_logsources.get('category', [''])[0] if 'category' in parsed_logsources else ''
+            service = parsed_logsources.get('service', [''])[0] if 'service' in parsed_logsources else ''
+
+            if category:
+                activity_type = self._map_category_to_activity(category)
+            elif service:
+                activity_type = self._map_service_to_activity(service)
+
+        rule_def["applicableEvents"] = [{"activity_type": activity_type}]
+
         # Set sequence details
         sequence["query"] = query
         sequence["id"] = str(uuid.uuid4())
@@ -570,12 +715,26 @@ class ExabeamCorrelationRuleRender(PlatformQueryRender):
         category_mapping = {
             "process_creation": "process-create",
             "network_connection": "network-connection",
-            "file_event": "file-event", 
-            "registry_event": "registry-event",
-            "authentication": "authentication",
+            "file_event": "file-write",
+            "registry_event": "registry-write",
+            "authentication": "logon",
             "firewall": "firewall-activity",
+            "dns": "dns-query",
         }
         return category_mapping.get(category, "process-create")
+
+    def _map_service_to_activity(self, service: str) -> str:
+        """Map SIGMA logsource service to Exabeam activity type"""
+        service_mapping = {
+            "cloudtrail": "cloudtrail-event",
+            "azure": "azure-activity",
+            "azuread": "azure-ad-activity",
+            "okta": "okta-activity",
+            "google_workspace": "google-workspace-activity",
+            "m365": "microsoft-365-activity",
+            "o365": "microsoft-365-activity",
+        }
+        return service_mapping.get(service, "process-create")
 
     def _infer_use_cases(self, query: str, meta_info) -> list:
         query_lower = query.lower()
